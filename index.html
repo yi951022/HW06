@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>1142920 HW06 - 井字棋 (地獄不敗AI)</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --card: #131b2e;
+      --cell: #1e293b;
+      --x-color: #38bdf8;
+      --o-color: #f43f5e;
+      --win-bg: #e11d48;
+      --scan-bg: rgba(244, 63, 94, 0.35);
+      --text: #f8fafc;
+    }
+
+    * { box-sizing: border-box; font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: radial-gradient(circle at top, #1e1b4b, var(--bg) 70%);
+      color: var(--text);
+    }
+
+    .container {
+      background: var(--card);
+      padding: 26px 30px;
+      border-radius: 22px;
+      border: 1px solid rgba(244, 63, 94, 0.3);
+      box-shadow: 0 0 40px rgba(244, 63, 94, 0.15);
+      text-align: center;
+      width: 380px;
+      transition: transform 0.2s;
+    }
+
+    .container.shake {
+      animation: shake 0.4s ease-in-out;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.35rem;
+      letter-spacing: 1px;
+    }
+
+    .badge {
+      display: inline-block;
+      background: rgba(244, 63, 94, 0.2);
+      color: #fda4af;
+      border: 1px solid rgba(244, 63, 94, 0.5);
+      font-size: 0.78rem;
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+      font-weight: bold;
+    }
+
+    .status {
+      font-size: 1rem;
+      margin-bottom: 14px;
+      min-height: 26px;
+      color: #e2e8f0;
+      font-weight: 500;
+    }
+
+    .scoreboard {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      background: rgba(9, 13, 22, 0.6);
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 0.85rem;
+    }
+
+    .score-item span {
+      display: block;
+      font-size: 1.25rem;
+      font-weight: bold;
+      margin-top: 2px;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .cell {
+      width: 98px;
+      height: 98px;
+      background: var(--cell);
+      border-radius: 14px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 2.9rem;
+      font-weight: bold;
+      cursor: pointer;
+      user-select: none;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .cell:hover:not(.taken) {
+      background: #334155;
+      transform: scale(1.04);
+      border-color: var(--x-color);
+    }
+
+    .cell.scanning {
+      background: var(--scan-bg);
+      box-shadow: inset 0 0 14px var(--o-color);
+    }
+
+    .cell.taken { cursor: default; }
+
+    .cell span {
+      display: inline-block;
+      animation: popIn 0.22s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+
+    .cell.x span { color: var(--x-color); text-shadow: 0 0 12px rgba(56, 189, 248, 0.5); }
+    .cell.o span { color: var(--o-color); text-shadow: 0 0 12px rgba(244, 63, 94, 0.6); }
+
+    .cell.win {
+      background: var(--win-bg);
+      animation: pulse 0.7s infinite alternate;
+    }
+    .cell.win span { color: #ffffff; }
+
+    @keyframes popIn {
+      0% { transform: scale(0) rotate(-15deg); opacity: 0; }
+      100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(1); box-shadow: 0 0 0 rgba(225, 29, 72, 0.6); }
+      100% { transform: scale(1.06); box-shadow: 0 0 22px rgba(225, 29, 72, 0.95); }
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-5px); }
+      80% { transform: translateX(5px); }
+    }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+    }
+
+    button {
+      background: linear-gradient(135deg, #f43f5e, #e11d48);
+      color: #ffffff;
+      border: none;
+      padding: 10px 22px;
+      font-size: 0.95rem;
+      font-weight: bold;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: transform 0.15s, opacity 0.2s;
+    }
+
+    button:hover {
+      opacity: 0.92;
+      transform: translateY(-2px);
+    }
+
+    .ai-log {
+      margin-top: 12px;
+      font-size: 0.78rem;
+      color: #94a3b8;
+      min-height: 18px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container" id="container">
+    <h1>1142920HW06 井字棋</h1>
+    <div class="badge">地獄不敗模式｜玩家理論勝率：0%</div>
+    <div class="status" id="status">你先手 (X)，請開始你的挑戰</div>
+
+    <div class="scoreboard">
+      <div class="score-item" style="color: var(--x-color);">挑戰者 (X)<span id="scoreX">0</span></div>
+      <div class="score-item" style="color: #cbd5e1;">平手<span id="scoreD">0</span></div>
+      <div class="score-item" style="color: var(--o-color);">不敗 AI (O)<span id="scoreO">0</span></div>
+    </div>
+
+    <div class="board" id="board"></div>
+
+    <div class="controls">
+      <button onclick="resetGame()">不服再來一局</button>
+    </div>
+    <div class="ai-log" id="aiLog">系統就緒：Minimax 窮舉引擎已啟動</div>
+  </div>
+
+  <script>
+    const containerEl = document.getElementById('container');
+    const boardEl = document.getElementById('board');
+    const statusEl = document.getElementById('status');
+    const aiLogEl = document.getElementById('aiLog');
+    const scoreXEl = document.getElementById('scoreX');
+    const scoreDEl = document.getElementById('scoreD');
+    const scoreOEl = document.getElementById('scoreO');
+
+    const HUMAN = 'X';
+    const AI = 'O';
+    const WIN_COMBOS = [
+      [0, 1, 2], [3, 4, 5], [6, 7, 8],
+      [0, 3, 6], [1, 4, 7], [2, 5, 8],
+      [0, 4, 8], [2, 4, 6]
+    ];
+
+    const TAUNTS = [
+      '你的每一步都在我的計算之中',
+      '這步沒破綻，但你也贏不了我',
+      '再試試看？我已經算完所有結局了',
+      '小心點，走錯一步就直接結束喔'
+    ];
+
+    let board = Array(9).fill('');
+    let gameOver = false;
+    let isAiThinking = false;
+    let scores = { X: 0, D: 0, O: 0 };
+    let nodesEvaluated = 0;
+
+    // 內建 Web Audio API 音效（免外部音檔）
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playTone(freq, duration, type = 'sine') {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function renderBoard() {
+      boardEl.innerHTML = '';
+      board.forEach((val, idx) => {
+        const cell = document.createElement('div');
+        cell.className = 'cell' + (val ? ` taken ${val.toLowerCase()}` : '');
+        if (val) cell.innerHTML = `<span>${val}</span>`;
+        cell.addEventListener('click', () => handleHumanMove(idx));
+        boardEl.appendChild(cell);
+      });
+    }
+
+    function handleHumanMove(idx) {
+      if (board[idx] || gameOver || isAiThinking) return;
+
+      makeMove(idx, HUMAN);
+      playTone(520, 0.1, 'triangle');
+      if (checkEnd()) return;
+
+      isAiThinking = true;
+      statusEl.textContent = 'AI 正在窮舉所有必勝路徑...';
+      runScanAnimation(() => {
+        nodesEvaluated = 0;
+        const bestIdx = getBestMove();
+        makeMove(bestIdx, AI);
+        playTone(300, 0.12, 'sawtooth');
+        isAiThinking = false;
+        aiLogEl.textContent = `本次運算節點：${nodesEvaluated} 種棋局｜玩家勝率：0%`;
+        if (!checkEnd()) {
+          statusEl.textContent = TAUNTS[Math.floor(Math.random() * TAUNTS.length)];
+        }
+      });
+    }
+
+    // 電腦思考掃描動畫
+    function runScanAnimation(callback) {
+      const emptyIndices = board.map((v, i) => v === '' ? i : -1).filter(i => i !== -1);
+      let step = 0;
+      const maxSteps = Math.min(emptyIndices.length, 4);
+      const interval = setInterval(() => {
+        Array.from(boardEl.children).forEach(c => c.classList.remove('scanning'));
+        if (step >= maxSteps) {
+          clearInterval(interval);
+          callback();
+          return;
+        }
+        const pick = emptyIndices[Math.floor(Math.random() * emptyIndices.length)];
+        boardEl.children[pick].classList.add('scanning');
+        step++;
+      }, 75);
+    }
+
+    function makeMove(idx, player) {
+      board[idx] = player;
+      const cell = boardEl.children[idx];
+      cell.classList.add('taken', player.toLowerCase());
+      cell.innerHTML = `<span>${player}</span>`;
+    }
+
+    function checkWinner(b) {
+      for (const combo of WIN_COMBOS) {
+        const [a, c, d] = combo;
+        if (b[a] && b[a] === b[c] && b[a] === b[d]) {
+          return { winner: b[a], combo };
+        }
+      }
+      if (b.every(cell => cell !== '')) return { winner: 'D', combo: null };
+      return null;
+    }
+
+    function checkEnd() {
+      const result = checkWinner(board);
+      if (!result) return false;
+
+      gameOver = true;
+      if (result.winner === 'D') {
+        statusEl.textContent = '平手！這已經是人類的極限了';
+        scores.D++;
+        scoreDEl.textContent = scores.D;
+        playTone(440, 0.25, 'sine');
+      } else {
+        result.combo.forEach(i => boardEl.children[i].classList.add('win'));
+        if (result.winner === AI) {
+          statusEl.textContent = 'AI 獲勝！你落入陷阱了';
+          scores.O++;
+          scoreOEl.textContent = scores.O;
+          containerEl.classList.add('shake');
+          setTimeout(() => containerEl.classList.remove('shake'), 450);
+          playTone(180, 0.35, 'sawtooth');
+        } else {
+          statusEl.textContent = '不可能...你居然贏了？';
+          scores.X++;
+          scoreXEl.textContent = scores.X;
+        }
+      }
+      return true;
+    }
+
+    // 進階 Minimax：絕對不敗 + 優先選擇「進攻性最強」的陷阱步
+    function getBestMove() {
+      let bestScore = -Infinity;
+      let bestTrapScore = -Infinity;
+      let move = -1;
+
+      for (let i = 0; i < 9; i++) {
+        if (board[i] === '') {
+          board[i] = AI;
+          const score = minimax(board, 0, false);
+          const trapScore = evaluateTrapPotential(board, i);
+          board[i] = '';
+
+          if (score > bestScore || (score === bestScore && trapScore > bestTrapScore)) {
+            bestScore = score;
+            bestTrapScore = trapScore;
+            move = i;
+          }
+        }
+      }
+      return move;
+    }
+
+    // 計算同分時的陷阱權重（優先佔中心、角落，並增加 AI 潛在連線數）
+    function evaluateTrapPotential(b, idx) {
+      let bonus = (idx === 4) ? 3 : ([0, 2, 6, 8].includes(idx) ? 2 : 1);
+      for (const [a, c, d] of WIN_COMBOS) {
+        const line = [b[a], b[c], b[d]];
+        if (!line.includes(HUMAN) && line.includes(AI)) bonus += 2;
+      }
+      return bonus;
+    }
+
+    function minimax(b, depth, isMaximizing) {
+      nodesEvaluated++;
+      const result = checkWinner(b);
+      if (result) {
+        if (result.winner === AI) return 10 - depth;
+        if (result.winner === HUMAN) return depth - 10;
+        return 0;
+      }
+
+      if (isMaximizing) {
+        let best = -Infinity;
+        for (let i = 0; i < 9; i++) {
+          if (b[i] === '') {
+            b[i] = AI;
+            best = Math.max(best, minimax(b, depth + 1, false));
+            b[i] = '';
+          }
+        }
+        return best;
+      } else {
+        let best = Infinity;
+        for (let i = 0; i < 9; i++) {
+          if (b[i] === '') {
+            b[i] = HUMAN;
+            best = Math.min(best, minimax(b, depth + 1, true));
+            b[i] = '';
+          }
+        }
+        return best;
+      }
+    }
+
+    function resetGame() {
+      board = Array(9).fill('');
+      gameOver = false;
+      isAiThinking = false;
+      statusEl.textContent = '你先手 (X)，請開始你的挑戰';
+      aiLogEl.textContent = '系統就緒：Minimax 窮舉引擎已啟動';
+      renderBoard();
+    }
+
+    renderBoard();
+  </script>
+</body>
+</html>
